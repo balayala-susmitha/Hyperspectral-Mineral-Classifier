@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hyperspectral Mineral Classifier</title>
+    <!-- Load Tailwind CSS from CDN for easy styling --><script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for aesthetic appeal and responsive design */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .card {
+            background-color: white;
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            padding: 1.5rem;
+        }
+        canvas {
+            border: 1px solid #e5e7eb;
+            border-radius: 0.5rem;
+            /* Critical for showing pixelated classification maps clearly */
+            image-rendering: crisp-edges;
+            image-rendering: pixelated; 
+            max-width: 100%; 
+            height: auto;
+        }
+        /* Button styling for a modern, physical feel */
+        .custom-button {
+            transition: all 0.15s ease-in-out;
+            box-shadow: 0 4px #1e40af; /* Dark blue shadow */
+        }
+        .custom-button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 5px #1e40af;
+        }
+        .custom-button:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px #1e40af;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+        .color-swatch {
+            width: 1.25rem;
+            height: 1.25rem;
+            border-radius: 0.25rem;
+            margin-right: 0.75rem;
+            flex-shrink: 0; 
+        }
+        #hiddenCanvas {
+            display: none; /* Used to process image data without showing it */
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+
+    <div class="max-w-7xl mx-auto">
+        <h1 class="text-4xl font-extrabold text-center text-gray-900 mb-2">
+            Spectral Intelligence Platform
+        </h1>
+        <p class="text-center text-lg text-gray-600 mb-8">
+            Mineral Detection using Hyperspectral Simulation and Transformer Classification
+        </p>
+
+        <!-- Main Grid Layout (Controls on left, Images on right) --><div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+            <!-- Control Panel & Legend (Left Column) --><div class="lg:col-span-1 space-y-6">
+                
+                <!-- Input Card --><div class="card">
+                    <h2 class="text-2xl font-semibold text-indigo-700 mb-4">Input & Parameters</h2>
+                    
+                    <p class="text-sm text-gray-500 mb-4">
+                        Upload an image (PNG/JPG) to define the scene geometry. The colors determine the synthetic spectral signature.
+                    </p>
+
+                    <!-- File Input --><div class="space-y-4">
+                        <label class="block text-sm font-medium text-gray-700">Upload Input Image</label>
+                        <input type="file" accept="image/*" id="fileInput"
+                               class="block w-full text-sm text-gray-500
+                               file:mr-4 file:py-2 file:px-4
+                               file:rounded-md file:border-0
+                               file:text-sm file:font-semibold
+                               file:bg-indigo-50 file:text-indigo-700
+                               hover:file:bg-indigo-100 cursor-pointer">
+                        
+                        <label for="classes" class="block text-sm font-medium text-gray-700">Mineral Classes (C)</label>
+                        <input type="number" id="classes" value="5" min="2" max="8"
+                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border focus:ring-indigo-500 focus:border-indigo-500">
+
+                    </div>
+                    
+                    <!-- Action Button --><button id="classifyBtn" 
+                            class="custom-button mt-6 w-full py-3 text-lg font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500 focus:ring-opacity-50" disabled>
+                        Run Classification
+                    </button>
+                </div>
+
+                <!-- Mineral Legend Card --><div class="card">
+                    <h2 class="text-2xl font-semibold text-indigo-700 mb-4">Mineral Legend</h2>
+                    <div id="mineralLegend" class="p-4 bg-gray-50 rounded-lg border border-gray-200">
+                        <p class="text-gray-500 text-sm">Upload an image and run classification to see the legend.</p>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Output Display (Right Columns - 2 Canvases side-by-side) --><div class="lg:col-span-2 space-y-6">
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Input Image Card --><div class="card">
+                        <h3 class="text-xl font-semibold mb-3">1. Input Image (Uploaded)</h3>
+                        <div class="text-sm text-gray-500 mb-3">
+                            The visual image provided by the user.
+                        </div>
+                        <canvas id="inputImageCanvas" class="w-full"></canvas>
+                    </div>
+
+                    <!-- Predicted Map Card --><div class="card">
+                        <h3 class="text-xl font-semibold mb-3">2. Output Image (Predicted Classification)</h3>
+                        <div class="text-sm text-gray-500 mb-3">
+                            The single generated output image, showing mineral classes found by the simulated Transformer.
+                        </div>
+                        <canvas id="predictedMapCanvas" class="w-full"></canvas>
+                    </div>
+                </div>
+
+                <div id="statusMessage" class="mt-4 text-center font-medium text-sm text-gray-700 p-4">
+                    Please upload an image and click "Run Classification."
+                </div>
+            </div>
+
+        </div>
+    </div>
+    
+    <!-- Hidden Canvas used for processing image data without displaying it --><canvas id="hiddenCanvas"></canvas>
+
+    <script>
+        // --- Core Application Data ---
+        
+        // Color Palette for visualization (ensure distinct colors for up to 8 classes)
+        const COLOR_MAP = [
+            '#4c1d95', // Class 0: Deep Purple (Background)
+            '#065f46', // Class 1: Dark Green (Quartz)
+            '#f59e0b', // Class 2: Amber (Kaolinite)
+            '#dc2626', // Class 3: Red (Calcite)
+            '#0ea5e9', // Class 4: Sky Blue (Muscovite)
+            '#f97316', // Class 5: Orange (Iron Oxide)
+            '#10b981', // Class 6: Emerald (Talc)
+            '#7c3aed', // Class 7: Violet (Dolomite)
+        ];
+
+        // Mineral Labels (corresponding to Class ID 0, 1, 2, ...)
+        const MINERAL_LABELS = [
+            'Background (Non-Mineral)',
+            'Quartz',
+            'Kaolinite',
+            'Calcite',
+            'Muscovite',
+            'Iron Oxide',
+            'Talc',
+            'Dolomite',
+        ];
+        
+        // Fixed spectral bands for simulation
+        const SIMULATED_BANDS = 100;
+
+        const classifyBtn = document.getElementById('classifyBtn');
+        const fileInput = document.getElementById('fileInput');
+
+        // Event listener to enable the button after file selection
+        fileInput.addEventListener('change', () => {
+            classifyBtn.disabled = !fileInput.files.length;
+            if (fileInput.files.length) {
+                document.getElementById('statusMessage').textContent = `File selected: ${fileInput.files[0].name}. Click 'Run Classification'.`;
+            } else {
+                document.getElementById('statusMessage').textContent = 'Please upload an image and click "Run Classification."';
+            }
+        });
+
+        classifyBtn.addEventListener('click', runClassification);
+
+        /**
+         * Generates a random value between min and max.
+         */
+        function rand(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+        
+        /**
+         * Simulates mapping the RGB input color to a mineral class ID.
+         * In a real application, this is replaced by the Transformer processing the full spectrum (X).
+         */
+        function assignClassFromColor(r, g, b, C) {
+            const avg = (r + g + b) / 3;
+            
+            if (C === 2) {
+                 return avg > 128 ? 1 : 0;
+            } else if (C === 3) {
+                 if (r > g && r > b) return 1; 
+                 if (g > r && g > b) return 2; 
+                 return 0; 
+            } else if (C === 4) {
+                 if (avg < 85) return 0;
+                 if (r > 200) return 1;
+                 if (g > 200) return 2;
+                 return 3;
+            } else if (C === 5) {
+                if (r > 200 && g < 100 && b < 100) return 3; 
+                if (g > 200 && r < 100 && b < 100) return 2; 
+                if (b > 200 && r < 100 && g < 100) return 4; 
+                if (r > 150 && g > 150 && b < 100) return 1; 
+                return 0; 
+            } else {
+                return Math.floor(avg / 256 * C) % C; 
+            }
+        }
+
+        /**
+         * Generates the synthetic hyperspectral data cube (X) and simulated ground truth (Y_true).
+         */
+        function createSyntheticDataFromImage(imageData, H, W, B, C) {
+            const Y_true = Array(H).fill(0).map(() => Array(W).fill(0)); 
+            const X = Array(H).fill(0).map(() => Array(W).fill(0).map(() => Array(B).fill(0))); 
+
+            const signatures = [];
+            for (let i = 0; i < C; i++) {
+                const baseCurve = Array(B).fill(0).map((_, b) => 
+                    Math.sin(b / B * 2 * Math.PI + i * 0.5) * (0.3 + 0.1 * i) + 0.5
+                );
+                signatures.push(baseCurve);
+            }
+
+            for (let i = 0; i < H; i++) {
+                for (let j = 0; j < W; j++) {
+                    const idx = (i * W + j) * 4; 
+                    const r = imageData.data[idx];
+                    const g = imageData.data[idx + 1];
+                    const b = imageData.data[idx + 2];
+
+                    // 1. Assign class based on the input image's color
+                    const classId = assignClassFromColor(r, g, b, C);
+                    Y_true[i][j] = classId; 
+
+                    // 2. Generate the full spectral signature based on the assigned class
+                    for (let b_idx = 0; b_idx < B; b_idx++) {
+                        const noise = rand(-0.05, 0.05);
+                        X[i][j][b_idx] = Math.min(1.0, Math.max(0.0, signatures[classId][b_idx] + noise));
+                    }
+                }
+            }
+
+            return { X, Y_true };
+        }
+        
+        /**
+         * SIMULATES the output of a trained Transformer model.
+         * It introduces a small error rate to make the prediction slightly different from the Ground Truth.
+         */
+        function runTransformerClassification(X_cube, Y_true, C) {
+            const H = Y_true.length;
+            const W = Y_true[0].length;
+            const Y_pred = Y_true.map(row => [...row]); // Start with Ground Truth
+            const errorRate = 0.05; // 5% chance of misclassification
+
+            for (let i = 0; i < H; i++) {
+                for (let j = 0; j < W; j++) {
+                    if (Math.random() < errorRate) {
+                        let originalClass = Y_true[i][j];
+                        let newClass = originalClass;
+                        // Pick a different class randomly
+                        while (newClass === originalClass) {
+                            newClass = Math.floor(Math.random() * C); 
+                        }
+                        Y_pred[i][j] = newClass;
+                    }
+                }
+            }
+            return Y_pred;
+        }
+
+        // --- Frontend Visualization Functions ---
+
+        /**
+         * Updates the mineral legend display based on the number of classes.
+         */
+        function updateLegend(C) {
+            const legendDiv = document.getElementById('mineralLegend');
+            let htmlContent = '';
+
+            for (let i = 0; i < C && i < MINERAL_LABELS.length; i++) {
+                const color = COLOR_MAP[i];
+                const label = MINERAL_LABELS[i];
+
+                htmlContent += `
+                    <div class="legend-item text-gray-700">
+                        <div class="color-swatch" style="background-color: ${color};"></div>
+                        <span class="font-medium">${label} (Class ${i})</span>
+                    </div>
+                `;
+            }
+            legendDiv.innerHTML = htmlContent;
+        }
+        
+        /**
+         * Sets canvas dimensions and executes the drawing callback.
+         */
+        function drawCanvas(canvasId, H, W, drawerCallback) {
+            const canvas = document.getElementById(canvasId);
+            canvas.width = W;
+            canvas.height = H;
+            const ctx = canvas.getContext('2d');
+            
+            drawerCallback(ctx, H, W);
+        }
+        
+        /**
+         * Main execution function. Reads image, simulates processing, and displays output.
+         */
+        function runClassification() {
+            const statusDiv = document.getElementById('statusMessage');
+            const file = fileInput.files[0];
+            const C = parseInt(document.getElementById('classes').value);
+            
+            if (!file) {
+                statusDiv.textContent = 'Error: Please select an image file first.';
+                return;
+            }
+            
+            classifyBtn.disabled = true;
+            statusDiv.textContent = `Processing image: ${file.name}...`;
+
+            const img = new Image();
+            img.onload = function() {
+                const H = img.height;
+                const W = img.width;
+                const B = SIMULATED_BANDS; 
+
+                statusDiv.textContent = `1/3: Image loaded (${W}x${H}). Simulating ${B} spectral bands...`;
+
+                // 1. Get pixel data from the uploaded image via the hidden canvas
+                const hiddenCanvas = document.getElementById('hiddenCanvas');
+                hiddenCanvas.width = W;
+                hiddenCanvas.height = H;
+                const hiddenCtx = hiddenCanvas.getContext('2d');
+                hiddenCtx.drawImage(img, 0, 0, W, H);
+                const imageData = hiddenCtx.getImageData(0, 0, W, H);
+
+                // 2. Draw the Input Image
+                drawCanvas('inputImageCanvas', H, W, (ctx) => {
+                    ctx.putImageData(imageData, 0, 0);
+                });
+
+                // 3. Generate Synthetic Data Cube (X) and Ground Truth (Y_true)
+                const { X: X_cube, Y_true: Y_true_simulated } = createSyntheticDataFromImage(imageData, H, W, B, C);
+
+                // 4. Update the Legend
+                updateLegend(C);
+                
+                // 5. Run Simulated Transformer Classification
+                const Y_pred_map = runTransformerClassification(X_cube, Y_true_simulated, C);
+                statusDiv.textContent = '2/3: Simulated Transformer Classification complete.';
+
+                // 6. Visualize the single Output Image (Predicted Map)
+                drawCanvas('predictedMapCanvas', H, W, (ctx) => {
+                    for (let i = 0; i < H; i++) {
+                        for (let j = 0; j < W; j++) {
+                            ctx.fillStyle = COLOR_MAP[Y_pred_map[i][j]];
+                            ctx.fillRect(j, i, 1, 1);
+                        }
+                    }
+                });
+                statusDiv.textContent = `3/3: Classification finished! Results for ${W}x${H} scene with ${C} classes shown.`;
+                classifyBtn.disabled = false;
+            };
+            img.onerror = () => {
+                statusDiv.textContent = 'Error: Could not load the image.';
+                classifyBtn.disabled = false;
+            };
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Initialize on page load
+        window.onload = () => {
+            const defaultSize = 64;
+            const canvasIds = ['inputImageCanvas', 'predictedMapCanvas'];
+            canvasIds.forEach(id => {
+                const canvas = document.getElementById(id);
+                canvas.width = defaultSize;
+                canvas.height = defaultSize;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#e5e7eb'; 
+                ctx.fillRect(0, 0, defaultSize, defaultSize);
+            });
+            updateLegend(parseInt(document.getElementById('classes').value)); 
+        };
+
+    </script>
+</body>
+</html>

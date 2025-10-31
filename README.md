@@ -1,2 +1,11 @@
-# Hyperspectral-Mineral-Classifier
-The Hyperspectral Mineral Classifier is a web-based simulation tool that visualizes mineral detection using hyperspectral imaging and simulated Transformer model. Built with HTML, CSS, JavaScript, it allows users to upload images, generate synthetic spectral data, and view interactive, color-coded mineral classification map for geological analysis.
+The Hyperspectral Mineral Classifier is an interactive web-based simulation tool designed to visualize and understand the process of mineral detection using hyperspectral imaging and Transformer-based classification. Hyperspectral imaging is a cutting-edge remote sensing technology that captures data across hundreds of spectral bands, allowing for detailed material and mineral identification based on their unique spectral signatures. This project recreates that process in a simulated environment using modern web technologies.
+
+Users can upload an image representing a geological scene, and the system automatically generates a synthetic hyperspectral data cube with 100 spectral bands. Each pixel is assigned a simulated spectral signature that mimics real mineral reflectance properties. A simplified Transformer model is then simulated to perform pixel-wise classification, predicting the mineral class for each region in the image. The final output is a visually engaging, color-coded classification map that displays the detected minerals along with a legend indicating the corresponding class labels.
+
+The interface is built using HTML5, Tailwind CSS, and JavaScript, offering a clean, modern, and fully responsive design. The visualization uses the Canvas API to render both the original and classified images side by side for comparison. The project emphasizes clarity, interactivity, and educational value, making it an excellent tool for students, researchers, and professionals exploring hyperspectral data processing and AI-driven geological mapping.
+
+The classifier currently identifies minerals such as Quartz, Kaolinite, Calcite, Muscovite, Iron Oxide, Talc, and Dolomite. The system also includes options to modify the number of mineral classes, offering flexibility for different simulation scenarios.
+
+Future enhancements may include integrating real hyperspectral datasets from sensors like AVIRIS or Hyperion, implementing actual Transformer or CNN models using TensorFlow.js, and providing analytical metrics such as accuracy and confusion matrices.
+
+Overall, the Hyperspectral Mineral Classifier demonstrates how artificial intelligence and spectral data analysis can be combined to perform efficient mineral mapping, promoting a deeper understanding of hyperspectral imaging and its applications in remote sensing and geological exploration.
